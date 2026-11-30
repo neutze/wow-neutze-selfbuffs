@@ -93,7 +93,7 @@ local function Tracking(b, auras)
   local M = C_Minimap
   if M and M.GetNumTrackingTypes and M.GetTrackingInfo then
     for i = 1, M.GetNumTrackingTypes() do
-      local a, b2, c = M.GetTrackingInfo(i)
+      local a, _, c = M.GetTrackingInfo(i)
       local name, active = a, c
       if type(a) == "table" then name, active = a.name, a.active end
       if name == b.spell then return active and true or false end
