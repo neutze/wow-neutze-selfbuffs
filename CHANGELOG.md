@@ -1,6 +1,8 @@
 # Changelog
 
 ## v0.1.0 — 2026-11-30
+- Skips spell and weapon-buff values the game hides in combat, instead of erroring.
+- For WoW Forever only: the TOC lists Interface 16001 (Classic Era's 11509 is gone).
 - Quieter for new players: reminders are off until you tick **remind me**; how they reach you is set on the Glow page.
 - Per buff: **only in combat or with an enemy targeted** (Battle Shout: on by default).
 - The sleeping bag reads its own buff exactly; a campfire's Cozy Fire no longer counts as the bag.

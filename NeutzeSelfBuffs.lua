@@ -14,7 +14,7 @@ if not BF or not BF.Needs or not BF.Needs("Neutze's Self Buffs", 2) or BF.Replac
 local A_ = BF.API
 local GetItemCount, GetSpellInfo, GetSpellCooldown, IsUsableSpell, GetSpellTexture =
   A_.GetItemCount, A_.GetSpellInfo, A_.GetSpellCooldown, A_.IsUsableSpell, A_.GetSpellTexture
-local P = BF.Print
+local P = BF.Printer("Neutze's Self Buffs")
 
 local BUFFS = {
   { key = "bag",   macro = "NPsbBag",   label = "Cozy Sleeping Bag", item = "Cozy Sleeping Bag",
@@ -189,9 +189,9 @@ end
 local cast = CreateFrame("Frame")
 cast:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
 cast:SetScript("OnEvent", function(_, _, unit, _, spellID)
-  if unit ~= "player" then return end
+  if unit ~= "player" or BF.Secret(spellID) then return end
   local name = spellID and GetSpellInfo(spellID)
-  if not name then return end
+  if not name or BF.Secret(name) then return end
   for _, b in ipairs(BUFFS) do
     if b.spell == name and not b.ready and not b.track then
       expiry[b.key] = GetTime() + (full[b.key] or b.dur or 120)
@@ -239,7 +239,7 @@ local function WeaponCheck(out)
   for _, n in ipairs(IMBUES) do if GetSpellInfo(n) then known[#known + 1] = n end end
   if #known == 0 or not GetWeaponEnchantInfo then return end
   local ok, has, ms = pcall(GetWeaponEnchantInfo)
-  if not ok then return end
+  if not ok or BF.Secret(has) or BF.Secret(ms) then return end
   local left = has and (ms or 0) / 1000 or nil
   local limit = (BF.Glow and BF.Glow.Threshold) and BF.Glow.Threshold(0, 300) or 90
   if not left or left < limit then
