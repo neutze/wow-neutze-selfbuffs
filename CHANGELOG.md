@@ -1,6 +1,10 @@
 # Changelog
 
-## v0.1.0 — 2026-11-28
+## v0.1.0 — 2026-11-30
+- Quieter for new players: reminders are off until you tick **remind me**; how they reach you is set on the Glow page.
+- Per buff: **only in combat or with an enemy targeted** (Battle Shout: on by default).
+- The sleeping bag reads its own buff exactly; a campfire's Cozy Fire no longer counts as the bag.
+- Every Neutze add-on now sits in one group and one category (**Neutze's**) in the AddOns list.
 - First release as its own add-on (before, part of the Neutze's Pantry download).
 - Self Buffs, shamans: Rockbiter, Flametongue, Frostbrand or Windfury Weapon glows when your main hand has no enchant or it runs out soon; your /castsequence totem macro glows in combat (or with an enemy targeted) when one of its totems is not down. One box each under Class on the Glow page.
 - Self Buffs in combat: the client hides buffs from add-ons during a fight, and the glow used to keep the picture from before the fight, so Battle Shout kept glowing after you recast it. Now it remembers when each buff runs out, restarts the time when you cast it in combat, and follows that until the fight ends.

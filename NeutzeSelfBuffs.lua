@@ -18,11 +18,11 @@ local P = BF.Print
 
 local BUFFS = {
   { key = "bag",   macro = "NPsbBag",   label = "Cozy Sleeping Bag", item = "Cozy Sleeping Bag",
-    auras = { "cozy sleeping bag", "sleeping bag", "cozy" }, body = "#showtooltip\n/use Cozy Sleeping Bag" },
+    auras = { "cozy sleeping bag", "sleeping bag" }, useSpell = true, body = "#showtooltip\n/use Cozy Sleeping Bag" },
   { key = "camp",  macro = "NPsbCamp",  label = "Campfire", item = "Basic Campfire Kit", spell = "Basic Campfire", either = true,
     auras = { "campfire", "camp fire", "cozy fire" }, body = "#showtooltip\n/cast Basic Campfire",
     itemBody = "#showtooltip\n/use Basic Campfire Kit" },
-  { key = "shout", macro = "NPsbShout", label = "Battle Shout", spell = "Battle Shout", class = "WARRIOR", secs = 30, dur = 120,
+  { key = "shout", macro = "NPsbShout", label = "Battle Shout", spell = "Battle Shout", class = "WARRIOR", secs = 30, dur = 120, fight = true,
     auras = { "battle shout" }, body = "#showtooltip\n/cast Battle Shout" },
   { key = "vrush", macro = "NPsbVictory", label = "Victory Rush", spell = "Victory Rush", class = "WARRIOR", ready = true,
     body = "#showtooltip\n/cast Victory Rush" },
@@ -68,11 +68,20 @@ local function Fits(b)        -- class and race: a buff for another class or rac
   return true
 end
 
+-- The sleeping bag's own buff name, from the item's spell (exact): "cozy" alone also matched the campfire's
+-- Cozy Fire (review 2026-11-29).
+local function AuraNames(b)
+  if b.useSpell and not b.spellAdded and b.item and A_.GetItemSpell then
+    local ok, sname = pcall(A_.GetItemSpell, b.item)
+    if ok and sname then b.spellAdded = true; table.insert(b.auras, 1, sname:lower()) end
+  end
+  return b.auras
+end
 local function Left(b, auras)
   local left, dur
   for _, a in ipairs(auras) do
     local n = (a.name or ""):lower()
-    for _, w in ipairs(b.auras) do
+    for _, w in ipairs(AuraNames(b)) do
       if (n == w or n:find(w, 1, true)) and a.left > (left or -1) then left, dur = a.left, a.dur; break end
     end
   end
@@ -101,7 +110,8 @@ end
 -- Alerts asks this every refresh: which of our macros should glow. auras is nil in combat (the client hides
 -- them then): the buff and tracking buttons keep their last answer, Victory Rush is checked live.
 local lastAura = {}
--- Warning (per buff, on by default): a line in the middle of the screen, in chat and a sound, once when the buff
+-- Reminder (per buff, off by default since 2026-11-29: quiet for new players; how it reaches you is the one choice
+-- on the Glow page: chat, on screen, sound), once when the buff
 -- goes under its minutes and again when it is gone; not in combat, and at most every 10 minutes for the same state.
 local warned = {}                 -- key -> { why, at }
 local function Warn(b, left)
@@ -110,16 +120,22 @@ local function Warn(b, left)
   if InCombatLockdown() or (w and w.why == why and GetTime() - w.at < 600) then return end
   warned[b.key] = { why = why, at = GetTime() }
   local msg = b.label .. (left and string.format(" runs out in %d:%02d", math.floor(left / 60), math.floor(left % 60)) or " is gone")
-  P("|cffffd100" .. msg .. "|r.")
-  if RaidNotice_AddMessage and RaidWarningFrame then
-    pcall(RaidNotice_AddMessage, RaidWarningFrame, msg, ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = .82, b = 0 })
-  end
-  if PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959) end
+  -- how: the one choice on the Glow page (chat / on screen / sound)
+  local g = BF.Glow and BF.Glow.DB and BF.Glow.DB() or { chat = true }
+  if g.chat then P("|cffffd100" .. msg .. "|r.") end
+  if g.screen and BF.Glow.Screen then BF.Glow.Screen(msg) end
+  if g.sound and PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959) end
 end
 -- In combat the client hides auras from add-ons. So every out-of-combat read remembers when each buff runs out
 -- (expiry), and casting the spell in combat starts its full time again; in combat the glow follows those times
 -- instead of the last picture taken before the fight (that kept Battle Shout glowing after you recast it).
 local expiry, full = {}, {}       -- key -> GetTime() when it runs out (0 = not on you); key -> full duration seen
+-- "Only in a fight" (per buff; Battle Shout by default, review 2026-11-29): glow and warn only in combat or with an
+-- enemy targeted, not all day in town.
+local function InFight()
+  return InCombatLockdown() or (UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDeadOrGhost("target"))
+end
+local function FightOnly(b, s) if s.fight == nil then return b.fight and true or false end return s.fight end
 local function Limit(b, s, dur)
   -- minutes 0: the buff's own default (Battle Shout: 30 seconds, Johannes 2026-11-28), else the 1:30 / 5% rule
   return ((s.minutes or 0) == 0 and b.secs)
@@ -159,10 +175,10 @@ local function Check(auras)
         if left <= 0 then left = nil end
         dur = full[b.key]
       end
-      if auras or expiry[b.key] then
+      if (auras or expiry[b.key]) and (not FightOnly(b, s) or InFight()) then
         if not left or left < Limit(b, s, dur) then
           Keys(b, out)
-          if s.warn ~= false then Warn(b, left) end
+          if s.warn == true then Warn(b, left) end
         else warned[b.key] = nil end
       end
     end
@@ -327,13 +343,13 @@ SEC.custom = function(p, h)
   intro:SetText("Put the spell or item on a bar yourself, or click a button to get a macro for it (General tab). "
     .. (BF.Glow and "It glows golden when the buff is missing or has less than the minutes you set (0 = at 1:30 left or 5% of the buff's time, whichever is longer). Only what fits this character is listed."
         or "|cffff8040Enable Neutze's Glow for the golden glow.|r"))
-  local prev, shown = intro, 0
+  local prev, shown, extra, pend = intro, 0, 0, 0
   for _, b in ipairs(BUFFS) do
     local s = d[b.key]
     if Fits(b) then
     shown = shown + 1
     local btn = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    btn:SetSize(160, 22); btn:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, prev == intro and -10 or -6)
+    btn:SetSize(160, 22); btn:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, prev == intro and -10 or (-6 - pend)); pend = 0
     btn:SetText(b.label)
     btn:SetScript("OnClick", function() MakeOrPickup(b) end)
     local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
@@ -360,16 +376,25 @@ SEC.custom = function(p, h)
     local wcb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
     wcb:SetSize(24, 24); wcb:SetPoint("LEFT", m, "RIGHT", 12, 0)
     if type(wcb.text) == "table" and wcb.text.SetText then wcb.text:SetText("") end
-    wcb:SetChecked(s.warn ~= false)
+    wcb:SetChecked(s.warn == true)
     wcb:SetScript("OnClick", function(self) s.warn = self:GetChecked() and true or false end)
     local wfs = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    wfs:SetPoint("LEFT", wcb, "RIGHT", 2, 0); wfs:SetText("warn me (screen, chat, sound)")
+    wfs:SetPoint("LEFT", wcb, "RIGHT", 2, 0); wfs:SetText("remind me (how: Glow page)")
     if BF.Native then BF.Native(wcb, wfs) end
+    local fcb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
+    fcb:SetSize(24, 24); fcb:SetPoint("TOPLEFT", cb, "BOTTOMLEFT", 0, 2)
+    if type(fcb.text) == "table" and fcb.text.SetText then fcb.text:SetText("") end
+    fcb:SetChecked(FightOnly(b, s))
+    fcb:SetScript("OnClick", function(self) s.fight = self:GetChecked() and true or false; if BF.Glow then BF.Glow.Refresh() end end)
+    local ffs = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ffs:SetPoint("LEFT", fcb, "RIGHT", 2, 0); ffs:SetText("only in combat or with an enemy targeted")
+    if BF.Native then BF.Native(fcb, ffs) end
+    extra, pend = extra + 22, 22
     prev = btn
     end
     end
   end
-  SEC.height = 40 + shown * 28
+  SEC.height = 40 + shown * 28 + extra
   return prev
 end
 BF.RegisterSection(SEC)
