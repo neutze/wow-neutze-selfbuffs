@@ -15,22 +15,60 @@ local A_ = BF.API
 local GetItemCount, GetSpellInfo, GetSpellCooldown, IsUsableSpell, GetSpellTexture =
   A_.GetItemCount, A_.GetSpellInfo, A_.GetSpellCooldown, A_.IsUsableSpell, A_.GetSpellTexture
 local P = BF.Printer("Neutze's Self Buffs")
+local _, ns = ...
+local L = ns.L
 
+-- spell / item: the English names. spellId / itemId give the names in the game's own language (see Localize), which
+-- the action bar, the aura list and macros use; auraIds are the buffs a spell or item leaves on you.
 local BUFFS = {
-  { key = "bag",   macro = "NPsbBag",   label = "Cozy Sleeping Bag", item = "Cozy Sleeping Bag",
-    auras = { "cozy sleeping bag", "sleeping bag" }, useSpell = true, body = "#showtooltip\n/use Cozy Sleeping Bag" },
-  { key = "camp",  macro = "NPsbCamp",  label = "Campfire", item = "Basic Campfire Kit", spell = "Basic Campfire", either = true,
-    auras = { "campfire", "camp fire", "cozy fire" }, body = "#showtooltip\n/cast Basic Campfire",
-    itemBody = "#showtooltip\n/use Basic Campfire Kit" },
-  { key = "shout", macro = "NPsbShout", label = "Battle Shout", spell = "Battle Shout", class = "WARRIOR", secs = 30, dur = 120, fight = true,
-    auras = { "battle shout" }, body = "#showtooltip\n/cast Battle Shout" },
-  { key = "vrush", macro = "NPsbVictory", label = "Victory Rush", spell = "Victory Rush", class = "WARRIOR", ready = true,
-    body = "#showtooltip\n/cast Victory Rush" },
-  { key = "herbs",    macro = "NPsbHerbs",    label = "Find Herbs",    spell = "Find Herbs",    track = true, body = "#showtooltip\n/cast Find Herbs" },
-  { key = "minerals", macro = "NPsbMinerals", label = "Find Minerals", spell = "Find Minerals", track = true, body = "#showtooltip\n/cast Find Minerals" },
-  { key = "treasure", macro = "NPsbTreasure", label = "Find Treasure", spell = "Find Treasure", track = true, race = "Dwarf",
-    body = "#showtooltip\n/cast Find Treasure" },
+  { key = "bag",   macro = "NPsbBag",   label = "Cozy Sleeping Bag", item = "Cozy Sleeping Bag", itemId = 211527,
+    auras = { "cozy sleeping bag", "sleeping bag" }, useSpell = true },
+  { key = "camp",  macro = "NPsbCamp",  label = "Campfire", item = "Basic Campfire Kit", itemId = 279981,
+    spell = "Basic Campfire", spellId = 818, either = true, auras = { "campfire", "camp fire", "cozy fire" }, auraIds = { 7353 } },
+  { key = "shout", macro = "NPsbShout", label = "Battle Shout", spell = "Battle Shout", spellId = 6673, class = "WARRIOR",
+    secs = 30, dur = 120, fight = true, auras = { "battle shout" } },
+  { key = "vrush", macro = "NPsbVictory", label = "Victory Rush", spell = "Victory Rush", spellId = 34428, class = "WARRIOR", ready = true },
+  { key = "herbs",    macro = "NPsbHerbs",    label = "Find Herbs",    spell = "Find Herbs",    spellId = 2383, track = true },
+  { key = "minerals", macro = "NPsbMinerals", label = "Find Minerals", spell = "Find Minerals", spellId = 2580, track = true },
+  { key = "treasure", macro = "NPsbTreasure", label = "Find Treasure", spell = "Find Treasure", spellId = 2481, track = true, race = "Dwarf" },
 }
+
+-- Names in the game's language. An English client keeps the English names, so a wrong ID can never break it there;
+-- /np selfbuffs shows where an ID gives a different name.
+local ENGLISH = GetLocale() == "enUS" or GetLocale() == "enGB"
+local function SpellName(id)
+  local ok, n = pcall(GetSpellInfo, id)
+  return ok and type(n) == "string" and n ~= "" and n or nil
+end
+local function ItemName(id)
+  local n = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+  if not n and A_.GetItemInfo then n = A_.GetItemInfo(id) end
+  if not n and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+  return type(n) == "string" and n ~= "" and n or nil
+end
+for _, b in ipairs(BUFFS) do
+  b.name = b.spell and (not ENGLISH and b.spellId and SpellName(b.spellId) or b.spell)
+  if not ENGLISH then   -- the buff names in the game's language, next to the English ones
+    if b.spellId and b.auras then local n = SpellName(b.spellId); if n then table.insert(b.auras, 1, n:lower()) end end
+    for _, id in ipairs(b.auraIds or {}) do local n = SpellName(id); if n then table.insert(b.auras, n:lower()) end end
+  end
+end
+-- The item's name: asked again until the game has it loaded (item names arrive later than spell names).
+local function ItemNameOf(b)
+  if not b.item then return nil end
+  if ENGLISH or not b.itemId then return b.item end
+  b.itemName = b.itemName or ItemName(b.itemId)
+  return b.itemName or b.item
+end
+-- The name shown on the options page and in reminders.
+local function Label(b)
+  if b.spell and not b.either then return b.name end
+  if b.item and not b.either then return ItemNameOf(b) end
+  return L[b.label]
+end
+-- The macro: by spell name in the game's language, an item by its ID (works in every language).
+local function SpellBody(b) return "#showtooltip\n/cast " .. b.name end
+local function ItemBody(b) return "#showtooltip\n/use item:" .. b.itemId end
 
 -- Account-wide: the macros are on the General tab and the settings are shared by every
 -- character; a character without the bag, the spell or the race simply never glows.
@@ -49,8 +87,8 @@ end
 local function Usable(b)
   if b.class and select(2, UnitClass("player")) ~= b.class then return false end
   if b.race and select(2, UnitRace("player")) ~= b.race then return false end
-  local hasItem = b.item and (GetItemCount(b.item) or 0) > 0
-  local knows = b.spell and GetSpellInfo(b.spell) ~= nil
+  local hasItem = b.itemId and (GetItemCount(b.itemId) or 0) > 0
+  local knows = b.spell and GetSpellInfo(b.name) ~= nil
   if b.either then return hasItem or knows end
   if b.item then return hasItem end
   if b.spell then return knows end
@@ -59,8 +97,8 @@ end
 -- What Glow lights for a buff: the NPsb macro, the spell and the item, wherever they are on your bars.
 local function Keys(b, out)
   out[#out + 1] = b.macro
-  if b.spell then out[#out + 1] = "spell:" .. b.spell:lower() end
-  if b.item then out[#out + 1] = "item:" .. b.item:lower() end
+  if b.spell then out[#out + 1] = "spell:" .. b.name:lower() end
+  if b.item then out[#out + 1] = "item:" .. ItemNameOf(b):lower() end
 end
 local function Fits(b)        -- class and race: a buff for another class or race never shows or glows
   if b.class and select(2, UnitClass("player")) ~= b.class then return false end
@@ -71,8 +109,8 @@ end
 -- The sleeping bag's own buff name, from the item's spell (exact): "cozy" alone also matched the campfire's
 -- Cozy Fire.
 local function AuraNames(b)
-  if b.useSpell and not b.spellAdded and b.item and A_.GetItemSpell then
-    local ok, sname = pcall(A_.GetItemSpell, b.item)
+  if b.useSpell and not b.spellAdded and b.itemId and A_.GetItemSpell then
+    local ok, sname = pcall(A_.GetItemSpell, b.itemId)
     if ok and sname then b.spellAdded = true; table.insert(b.auras, 1, sname:lower()) end
   end
   return b.auras
@@ -96,14 +134,14 @@ local function Tracking(b, auras)
       local a, _, c = M.GetTrackingInfo(i)
       local name, active = a, c
       if type(a) == "table" then name, active = a.name, a.active end
-      if name == b.spell then return active and true or false end
+      if name == b.name then return active and true or false end
     end
   end
   if GetTrackingTexture then
     local t = GetTrackingTexture()
-    if t and t == GetSpellTexture(b.spell) then return true end
+    if t and t == GetSpellTexture(b.name) then return true end
   end
-  for _, a in ipairs(auras) do if a.name == b.spell then return true end end
+  for _, a in ipairs(auras) do if a.name == b.name then return true end end
   return false
 end
 
@@ -119,7 +157,7 @@ local function Warn(b, left)
   local w = warned[b.key]
   if InCombatLockdown() or (w and w.why == why and GetTime() - w.at < 600) then return end
   warned[b.key] = { why = why, at = GetTime() }
-  local msg = b.label .. (left and string.format(" runs out in %d:%02d", math.floor(left / 60), math.floor(left % 60)) or " is gone")
+  local msg = left and L["%s runs out in %d:%02d"]:format(Label(b), math.floor(left / 60), math.floor(left % 60)) or L["%s is gone"]:format(Label(b))
   -- how: the one choice on the Glow page (chat / on screen / sound)
   local g = BF.Glow and BF.Glow.DB and BF.Glow.DB() or { chat = true }
   if g.chat then P("|cffffd100" .. msg .. "|r.") end
@@ -161,8 +199,8 @@ local function Check(auras)
   for _, b in ipairs(BUFFS) do
     local s = d[b.key]
     if b.ready and s.on and Usable(b) then
-      local usable = IsUsableSpell(b.spell)
-      local start, dur = GetSpellCooldown(b.spell)
+      local usable = IsUsableSpell(b.name)
+      local start, dur = GetSpellCooldown(b.name)
       if usable and ((start or 0) == 0 or (dur or 0) <= 1.5) then Keys(b, out) end
     elseif not b.track and not b.ready and s.on and Usable(b) then
       local left, dur
@@ -193,7 +231,7 @@ cast:SetScript("OnEvent", function(_, _, unit, _, spellID)
   local name = spellID and GetSpellInfo(spellID)
   if not name or BF.Secret(name) then return end
   for _, b in ipairs(BUFFS) do
-    if b.spell == name and not b.ready and not b.track then
+    if b.spell and b.name == name and not b.ready and not b.track then
       expiry[b.key] = GetTime() + (full[b.key] or b.dur or 120)
       warned[b.key] = nil
       if BF.Glow then BF.Glow.Refresh() end
@@ -208,12 +246,12 @@ if G and G.AddSwitch then          -- the on/off boxes on the Glow page: class b
       if b.track then
         if not trackDone then
           trackDone = true
-          G.AddSwitch({ label = "Tracking", group = "general", order = 20,
+          G.AddSwitch({ label = L["Tracking"], group = "general", order = 20,
             get = function() for _, x in ipairs(BUFFS) do if x.track and d[x.key].on then return true end end return false end,
             set = function(v) for _, x in ipairs(BUFFS) do if x.track then d[x.key].on = v end end end })
         end
       else
-        G.AddSwitch({ label = b.label, group = b.class and "class" or "general", order = 10 + i,
+        G.AddSwitch({ label = Label(b), group = b.class and "class" or "general", order = 10 + i,
           get = function() return d[b.key].on end, set = function(v) d[b.key].on = v end })
       end
     end
@@ -222,9 +260,10 @@ end
 -- ---------- shamans ----------
 -- Weapon enchant: Rockbiter, Flametongue, Frostbrand or Windfury Weapon glows when your main hand has no enchant or
 -- it runs out soon (the same 1:30 / 5% rule). GetWeaponEnchantInfo is not an aura, so it reads in combat too.
--- Totems: your own macro with "/castsequence" and "Totem" in it glows when one of its totems is not down, in combat
+-- Totems: your own macro with "/castsequence" and a totem in it (a name with "totem", any case) glows when one of its totems is not down, in combat
 -- or with an enemy targeted (out of combat in town it would glow all the time).
-local IMBUES = { "Rockbiter Weapon", "Flametongue Weapon", "Frostbrand Weapon", "Windfury Weapon" }
+local IMBUES = { { "Rockbiter Weapon", 8017 }, { "Flametongue Weapon", 8024 }, { "Frostbrand Weapon", 8033 }, { "Windfury Weapon", 8232 } }
+for i, e in ipairs(IMBUES) do IMBUES[i] = (not ENGLISH and SpellName(e[2])) or e[1] end
 local function ShamanDB()
   local d = DB()
   d.shWeapon = d.shWeapon or { on = true }
@@ -247,7 +286,7 @@ local function WeaponCheck(out)
   end
 end
 
--- the totems a macro casts: every "... Totem" name on its /castsequence lines
+-- the totems a macro casts: every name with "totem" (any case: German "Erdungstotem") on its /castsequence lines
 local function TotemsOf(body)
   local list = {}
   for line in body:gmatch("[^\n]+") do
@@ -256,7 +295,7 @@ local function TotemsOf(body)
       seq = seq:gsub("%b[]", ""):gsub("^%s*reset=%S+%s*", "")
       for part in seq:gmatch("[^,;]+") do
         local n = part:gsub("^%s+", ""):gsub("%s+$", "")
-        if n:find("Totem", 1, true) then list[#list + 1] = n end
+        if n:lower():find("totem", 1, true) then list[#list + 1] = n end
       end
     end
   end
@@ -277,7 +316,7 @@ local function TotemCheck(out)
   local maxAcc = MAX_ACCOUNT_MACROS or 120
   local function look(i)
     local name, _, body = GetMacroInfo(i)
-    if name and body and body:find("/castsequence", 1, true) and body:find("Totem", 1, true) then
+    if name and body and body:find("/castsequence", 1, true) and body:lower():find("totem", 1, true) then
       for _, t in ipairs(TotemsOf(body)) do
         if not TotemUp(t) then out[#out + 1] = name; return end
       end
@@ -295,9 +334,9 @@ end
 
 if G and G.AddSwitch and IsShaman() then
   local d = ShamanDB()
-  G.AddSwitch({ label = "Weapon enchant", group = "class", order = 40,
+  G.AddSwitch({ label = L["Weapon enchant"], group = "class", order = 40,
     get = function() return d.shWeapon.on end, set = function(v) d.shWeapon.on = v end })
-  G.AddSwitch({ label = "Totems (castsequence macro)", group = "class", order = 41,
+  G.AddSwitch({ label = L["Totems (castsequence macro)"], group = "class", order = 41,
     get = function() return d.shTotems.on end, set = function(v) d.shTotems.on = v end })
 end
 if G and G.buffChecks then
@@ -325,24 +364,35 @@ local function MakeOrPickup(b)
   if InCombatLockdown() then return end
   local id = GetMacroIndexByName(b.macro)
   if not id or id == 0 then
-    if GetNumMacros() >= (MAX_ACCOUNT_MACROS or 120) then P("your General macro tab is full."); return end
-    local body = b.body
-    if b.itemBody and not (b.spell and GetSpellInfo(b.spell)) then body = b.itemBody end
+    if GetNumMacros() >= (MAX_ACCOUNT_MACROS or 120) then P(L["your General macro tab is full."]); return end
+    local body = (b.spell and SpellBody(b)) or ItemBody(b)
+    if b.either and not GetSpellInfo(b.name) then body = ItemBody(b) end
     id = CreateMacro(b.macro, BF.ICON, body, nil)
   end
   PickupMacro(id)
 end
 
+-- /np selfbuffs: each buff's name in the game's language and where its ID points to another name.
+if BF.commands then
+  BF.commands.selfbuffs = function()
+    for _, b in ipairs(BUFFS) do
+      local idName = b.spellId and SpellName(b.spellId)
+      local check = (b.spell and idName and idName ~= b.name) and (" |cffff5555(" .. b.spellId .. " is " .. idName .. ")|r") or ""
+      print(string.format("  %s: spell %s, item %s%s", b.key, tostring(b.name), tostring(ItemNameOf(b)), check))
+    end
+  end
+end
+
 -- ---------- options page ----------
-local SEC = { group = "selfbuffs", display = 8, order = 98, page = "Self Buffs", title = "Self Buffs: sleeping bag, shouts and tracking" }
+local SEC = { group = "selfbuffs", display = 8, order = 98, page = L["Self Buffs"], title = L["Self Buffs: sleeping bag, shouts and tracking"] }
 SEC.custom = function(p, h)
   local d = DB()
   local intro = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   intro:SetPoint("TOPLEFT", h, "BOTTOMLEFT", 0, -6)
   intro:SetWidth(BF.CONTENT_W()); intro:SetJustifyH("LEFT")
-  intro:SetText("Put the spell or item on a bar yourself, or click a button to get a macro for it (General tab). "
-    .. (BF.Glow and "It glows golden when the buff is missing or has less than the minutes you set (0 = at 1:30 left or 5% of the buff's time, whichever is longer). Only what fits this character is listed."
-        or "|cffff8040Enable Neutze's Glow for the golden glow.|r"))
+  intro:SetText(L["Put the spell or item on a bar yourself, or click a button to get a macro for it (General tab)."] .. " "
+    .. (BF.Glow and L["It glows golden when the buff is missing or has less than the minutes you set (0 = at 1:30 left or 5% of the buff's time, whichever is longer). Only what fits this character is listed."]
+        or "|cffff8040" .. L["Enable Neutze's Glow for the golden glow."] .. "|r"))
   local prev, shown, extra, pend = intro, 0, 0, 0
   for _, b in ipairs(BUFFS) do
     local s = d[b.key]
@@ -350,7 +400,7 @@ SEC.custom = function(p, h)
     shown = shown + 1
     local btn = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     btn:SetSize(160, 22); btn:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, prev == intro and -10 or (-6 - pend)); pend = 0
-    btn:SetText(b.label)
+    btn:SetText(Label(b))
     btn:SetScript("OnClick", function() MakeOrPickup(b) end)
     local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
     cb:SetSize(24, 24); cb:SetPoint("LEFT", btn, "RIGHT", 10, 0)
@@ -359,10 +409,10 @@ SEC.custom = function(p, h)
     cb:SetScript("OnClick", function(self) s.on = self:GetChecked() and true or false; if BF.Glow then BF.Glow.Refresh() end end)
     local fs = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     fs:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-    fs:SetText(b.track and "glow when no tracking is on" or b.ready and "glow when it can be used (warriors)" or "glow under")
+    fs:SetText(b.track and L["glow when no tracking is on"] or b.ready and L["glow when it can be used (warriors)"] or L["glow under"])
     if BF.Native then BF.Native(cb, fs) end
     if b.track or b.ready then
-      if b.race then local r = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); r:SetPoint("LEFT", fs, "RIGHT", 4, 0); r:SetText("(dwarves)") end
+      if b.race then local r = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); r:SetPoint("LEFT", fs, "RIGHT", 4, 0); r:SetText(L["(dwarves)"]) end
       prev = btn
     else
     local box = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
@@ -372,14 +422,14 @@ SEC.custom = function(p, h)
     box:SetScript("OnEnterPressed", function(e) apply(e); e:ClearFocus() end)
     box:SetScript("OnEditFocusLost", apply)
     local m = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    m:SetPoint("LEFT", box, "RIGHT", 4, 0); m:SetText("minutes" .. (b.secs and (" (0 = " .. b.secs .. " sec)") or "") .. (b.class and " (warriors)" or ""))
+    m:SetPoint("LEFT", box, "RIGHT", 4, 0); m:SetText(L["minutes"] .. (b.secs and (" " .. L["(0 = %d sec)"]:format(b.secs)) or "") .. (b.class and (" " .. L["(warriors)"]) or ""))
     local wcb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
     wcb:SetSize(24, 24); wcb:SetPoint("LEFT", m, "RIGHT", 12, 0)
     if type(wcb.text) == "table" and wcb.text.SetText then wcb.text:SetText("") end
     wcb:SetChecked(s.warn == true)
     wcb:SetScript("OnClick", function(self) s.warn = self:GetChecked() and true or false end)
     local wfs = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    wfs:SetPoint("LEFT", wcb, "RIGHT", 2, 0); wfs:SetText("remind me (how: Glow page)")
+    wfs:SetPoint("LEFT", wcb, "RIGHT", 2, 0); wfs:SetText(L["remind me (how: Glow page)"])
     if BF.Native then BF.Native(wcb, wfs) end
     local fcb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
     fcb:SetSize(24, 24); fcb:SetPoint("TOPLEFT", cb, "BOTTOMLEFT", 0, 2)
@@ -387,7 +437,7 @@ SEC.custom = function(p, h)
     fcb:SetChecked(FightOnly(b, s))
     fcb:SetScript("OnClick", function(self) s.fight = self:GetChecked() and true or false; if BF.Glow then BF.Glow.Refresh() end end)
     local ffs = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    ffs:SetPoint("LEFT", fcb, "RIGHT", 2, 0); ffs:SetText("only in combat or with an enemy targeted")
+    ffs:SetPoint("LEFT", fcb, "RIGHT", 2, 0); ffs:SetText(L["only in combat or with an enemy targeted"])
     if BF.Native then BF.Native(fcb, ffs) end
     extra, pend = extra + 22, 22
     prev = btn
