@@ -1,6 +1,6 @@
 # Neutze's Self Buffs
 
-Watches the buffs you keep on yourself: Cozy Sleeping Bag, campfire, Battle Shout, Victory Rush, Find Herbs / Minerals / Treasure. With Neutze's Glow the spell or item on your bar glows when one is missing or about to run out. Only what fits your character. Needs Neutze's Core and Glow. /np
+Watches the buffs you keep on yourself: Cozy Sleeping Bag, campfire, Battle Shout (glows and warns at 30 seconds left), Victory Rush (whenever it can be used), Find Herbs / Minerals / Treasure. Shamans: Rockbiter, Flametongue, Frostbrand or Windfury Weapon when your main hand has no enchant or it runs out soon, and your own `/castsequence` totem macro when one of its totems is not down (in combat or with an enemy targeted). The spell or item on your bar glows through Neutze's Glow; the Self Buffs page also makes an NPsb macro for each if you want one. Only what fits your character. Needs Neutze's Core and Glow. /np
 
 Quiet by default: tick **remind me** per buff for a reminder (chat, on screen or sound, as set on the Glow page), and **only in combat or with an enemy targeted** to keep a buff dark in town (Battle Shout has it on).
 
