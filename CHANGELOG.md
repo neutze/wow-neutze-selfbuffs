@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- New: every class's own buffs. Hunters: Aspect (any aspect counts) and Trueshot Aura. Shamans: Lightning or Water Shield. Priests: Inner Fire and Fortitude. Mages: Frost, Ice or Mage Armor and Arcane Intellect. Warlocks: Demon Skin or Armor. Druids: Mark of the Wild and Thorns (off by default). Paladins: a Blessing and an aura. Each has its own box and glows only in combat or with an enemy targeted by default. Tested in the game on Warrior, Hunter and Shaman only so far; please report anything odd on the other classes.
+
 ## v0.1.1 — 2026-12-01
 - Fixed: code comments cleaned up; nothing changes in the game.
 
