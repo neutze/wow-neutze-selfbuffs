@@ -1,0 +1,12 @@
+# Neutze's Self Buffs: built by .github/workflows/release.yml (BigWigsMods packager).
+package-as: NeutzeSelfBuffs
+
+ignore:
+  - README.md
+  - .github
+  - art
+  - screenshots
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
