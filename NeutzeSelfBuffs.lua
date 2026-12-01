@@ -7,6 +7,9 @@
 --  * Campfire (NPsbCamp): the Basic Campfire spell (Cooking) or the Basic Campfire Kit item.
 --  * Battle Shout (NPsbShout, warriors): only when you know the spell; glows and warns at 30 seconds left.
 --  * NPsbVictory: casts Victory Rush (warriors); glows whenever it can be used (after a killing blow, off cooldown).
+--  * Every class's own buffs on yourself: hunter Aspect and Trueshot Aura, shaman Lightning / Water Shield, priest
+--    Inner Fire and Fortitude, mage armor and Arcane Intellect, warlock Demon Skin / Armor, druid Mark of the Wild and
+--    Thorns (off by default), paladin Blessing and aura.
 --  * NPsbHerbs, NPsbMinerals, NPsbTreasure: Find Herbs, Find Minerals, Find Treasure (dwarves). Only one tracking can
 --    be on at a time, so these glow together when none of them is on (no minutes).
 local BF = NeutzePantry
@@ -28,6 +31,36 @@ local BUFFS = {
   { key = "shout", macro = "NPsbShout", label = "Battle Shout", spell = "Battle Shout", spellId = 6673, class = "WARRIOR",
     secs = 30, dur = 120, fight = true, auras = { "battle shout" } },
   { key = "vrush", macro = "NPsbVictory", label = "Victory Rush", spell = "Victory Rush", spellId = 34428, class = "WARRIOR", ready = true },
+  -- The other classes' buffs on yourself (spell names of the English client; a spell this character doesn't know
+  -- never shows or glows). also = more spells that keep the same buff (any of them glows). By default each one
+  -- glows only in combat or with an enemy targeted, so the bar stays quiet in town.
+  { key = "aspect", macro = "NPsbAspect", label = "Aspect", spell = "Aspect of the Hawk", spellId = 13165, class = "HUNTER", fight = true,
+    also = { "Aspect of the Monkey", "Aspect of the Cheetah", "Aspect of the Pack", "Aspect of the Wild", "Aspect of the Beast" }, alsoIds = { 13163, 5118, 13159, 20043, 13161 },
+    auras = { "aspect of the" } },
+  { key = "trueshot", macro = "NPsbTrueshot", label = "Trueshot Aura", spell = "Trueshot Aura", spellId = 19506, class = "HUNTER", fight = true,
+    auras = { "trueshot aura" } },
+  { key = "shshield", macro = "NPsbShield", label = "Lightning Shield", spell = "Lightning Shield", spellId = 324, class = "SHAMAN", fight = true,
+    also = { "Water Shield" }, alsoIds = { 24398 }, auras = { "lightning shield", "water shield", "earth shield" }, auraIds = { 974 } },
+  { key = "innerfire", macro = "NPsbInnerFire", label = "Inner Fire", spell = "Inner Fire", spellId = 588, class = "PRIEST", fight = true,
+    auras = { "inner fire" } },
+  { key = "fort", self = true, macro = "NPsbFort", label = "Fortitude", spell = "Power Word: Fortitude", spellId = 1243, class = "PRIEST", fight = true,
+    also = { "Prayer of Fortitude" }, alsoIds = { 21562 }, auras = { "power word: fortitude", "prayer of fortitude" } },
+  { key = "magearmor", macro = "NPsbArmor", label = "Mage armor", spell = "Frost Armor", spellId = 168, class = "MAGE", fight = true,
+    also = { "Ice Armor", "Mage Armor", "Molten Armor" }, alsoIds = { 7302, 6117, 30482 }, auras = { "frost armor", "ice armor", "mage armor", "molten armor" } },
+  { key = "intellect", self = true, macro = "NPsbIntellect", label = "Arcane Intellect", spell = "Arcane Intellect", spellId = 1459, class = "MAGE", fight = true,
+    also = { "Arcane Brilliance" }, alsoIds = { 23028 }, auras = { "arcane intellect", "arcane brilliance" } },
+  { key = "demonarmor", macro = "NPsbDemon", label = "Demon Skin / Armor", spell = "Demon Skin", spellId = 687, class = "WARLOCK", fight = true,
+    also = { "Demon Armor", "Fel Armor" }, alsoIds = { 706, 28176 }, auras = { "demon skin", "demon armor", "fel armor" } },
+  { key = "mark", self = true, macro = "NPsbMark", label = "Mark of the Wild", spell = "Mark of the Wild", spellId = 1126, class = "DRUID", fight = true,
+    also = { "Gift of the Wild" }, alsoIds = { 21849 }, auras = { "mark of the wild", "gift of the wild" } },
+  { key = "thorns", self = true, macro = "NPsbThorns", label = "Thorns", spell = "Thorns", spellId = 467, class = "DRUID", fight = true, off = true,
+    auras = { "thorns" } },
+  { key = "blessing", self = true, macro = "NPsbBlessing", label = "Blessing", spell = "Blessing of Might", spellId = 19740, class = "PALADIN", fight = true,
+    also = { "Blessing of Wisdom", "Blessing of Kings", "Blessing of Salvation", "Blessing of Sanctuary", "Blessing of Light" }, alsoIds = { 19742, 20217, 1038, 20911, 19977 },
+    auras = { "blessing of" } },
+  { key = "palaura", macro = "NPsbAura", label = "Paladin aura", spell = "Devotion Aura", spellId = 465, class = "PALADIN", fight = true,
+    also = { "Retribution Aura", "Concentration Aura", "Sanctity Aura", "Shadow Resistance Aura", "Frost Resistance Aura", "Fire Resistance Aura" }, alsoIds = { 7294, 19746, 20218, 19876, 19888, 19891 },
+    auras = { "devotion aura", "retribution aura", "concentration aura", "sanctity aura", "resistance aura" } },
   { key = "herbs",    macro = "NPsbHerbs",    label = "Find Herbs",    spell = "Find Herbs",    spellId = 2383, track = true },
   { key = "minerals", macro = "NPsbMinerals", label = "Find Minerals", spell = "Find Minerals", spellId = 2580, track = true },
   { key = "treasure", macro = "NPsbTreasure", label = "Find Treasure", spell = "Find Treasure", spellId = 2481, track = true, race = "Dwarf" },
@@ -48,6 +81,14 @@ local function ItemName(id)
 end
 for _, b in ipairs(BUFFS) do
   b.name = b.spell and (not ENGLISH and b.spellId and SpellName(b.spellId) or b.spell)
+  if b.also then                                 -- the other spells that keep the same buff, in the game's language
+    b.alsoNames = {}
+    for i, n in ipairs(b.also) do
+      local ln = not ENGLISH and b.alsoIds and b.alsoIds[i] and SpellName(b.alsoIds[i]) or n
+      b.alsoNames[#b.alsoNames + 1] = ln
+      if not ENGLISH and b.auras then table.insert(b.auras, ln:lower()) end
+    end
+  end
   if not ENGLISH then   -- the buff names in the game's language, next to the English ones
     if b.spellId and b.auras then local n = SpellName(b.spellId); if n then table.insert(b.auras, 1, n:lower()) end end
     for _, id in ipairs(b.auraIds or {}) do local n = SpellName(id); if n then table.insert(b.auras, n:lower()) end end
@@ -62,12 +103,13 @@ local function ItemNameOf(b)
 end
 -- The name shown on the options page and in reminders.
 local function Label(b)
+  if b.also then return L[b.label] end           -- one of several spells: "Aspect", "Blessing", ...
   if b.spell and not b.either then return b.name end
   if b.item and not b.either then return ItemNameOf(b) end
   return L[b.label]
 end
 -- The macro: by spell name in the game's language, an item by its ID (works in every language).
-local function SpellBody(b) return "#showtooltip\n/cast " .. b.name end
+local function SpellBody(b) return "#showtooltip\n/cast " .. (b.self and "[@player] " or "") .. b.name end
 local function ItemBody(b) return "#showtooltip\n/use item:" .. b.itemId end
 
 -- Account-wide: the macros are on the General tab and the settings are shared by every
@@ -76,7 +118,7 @@ local function DB()
   NeutzePantryDB = NeutzePantryDB or {}
   local d = NeutzePantryDB.selfBuffs
   if not d then d = {}; NeutzePantryDB.selfBuffs = d end
-  for _, b in ipairs(BUFFS) do d[b.key] = d[b.key] or { on = true, minutes = 0 } end
+  for _, b in ipairs(BUFFS) do d[b.key] = d[b.key] or { on = not b.off, minutes = 0 } end
   if (d._v or 0) < 3 then   -- older settings: the old 15-minute default becomes 0, the 1:30 / 5% rule
     d._v = 3
     for _, b in ipairs(BUFFS) do if d[b.key].minutes == 15 then d[b.key].minutes = 0 end end
@@ -89,6 +131,7 @@ local function Usable(b)
   if b.race and select(2, UnitRace("player")) ~= b.race then return false end
   local hasItem = b.itemId and (GetItemCount(b.itemId) or 0) > 0
   local knows = b.spell and GetSpellInfo(b.name) ~= nil
+  if not knows and b.alsoNames then for _, n in ipairs(b.alsoNames) do if GetSpellInfo(n) then knows = true; break end end end
   if b.either then return hasItem or knows end
   if b.item then return hasItem end
   if b.spell then return knows end
@@ -98,6 +141,7 @@ end
 local function Keys(b, out)
   out[#out + 1] = b.macro
   if b.spell then out[#out + 1] = "spell:" .. b.name:lower() end
+  for _, n in ipairs(b.alsoNames or {}) do out[#out + 1] = "spell:" .. n:lower() end
   if b.item then out[#out + 1] = "item:" .. ItemNameOf(b):lower() end
 end
 local function Fits(b)        -- class and race: a buff for another class or race never shows or glows
@@ -231,7 +275,9 @@ cast:SetScript("OnEvent", function(_, _, unit, _, spellID)
   local name = spellID and GetSpellInfo(spellID)
   if not name or BF.Secret(name) then return end
   for _, b in ipairs(BUFFS) do
-    if b.spell and b.name == name and not b.ready and not b.track then
+    local match = b.spell and b.name == name
+    for _, n in ipairs(b.alsoNames or {}) do if n == name then match = true end end
+    if match and not b.ready and not b.track then
       expiry[b.key] = GetTime() + (full[b.key] or b.dur or 120)
       warned[b.key] = nil
       if BF.Glow then BF.Glow.Refresh() end
@@ -379,12 +425,17 @@ if BF.commands then
       local idName = b.spellId and SpellName(b.spellId)
       local check = (b.spell and idName and idName ~= b.name) and (" |cffff5555(" .. b.spellId .. " is " .. idName .. ")|r") or ""
       print(string.format("  %s: spell %s, item %s%s", b.key, tostring(b.name), tostring(ItemNameOf(b)), check))
+      for i, n in ipairs(b.also or {}) do
+        local id = b.alsoIds and b.alsoIds[i]
+        local nm = id and SpellName(id)
+        if nm and nm ~= n and ENGLISH then print(string.format("    |cffff5555%d is %s, expected %s|r", id, nm, n)) end
+      end
     end
   end
 end
 
 -- ---------- options page ----------
-local SEC = { group = "selfbuffs", display = 8, order = 98, page = L["Self Buffs"], title = L["Self Buffs: sleeping bag, shouts and tracking"] }
+local SEC = { group = "selfbuffs", display = 8, order = 98, page = L["Self Buffs"], title = L["Self Buffs: sleeping bag, class buffs and tracking"] }
 SEC.custom = function(p, h)
   local d = DB()
   local intro = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -422,7 +473,7 @@ SEC.custom = function(p, h)
     box:SetScript("OnEnterPressed", function(e) apply(e); e:ClearFocus() end)
     box:SetScript("OnEditFocusLost", apply)
     local m = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    m:SetPoint("LEFT", box, "RIGHT", 4, 0); m:SetText(L["minutes"] .. (b.secs and (" " .. L["(0 = %d sec)"]:format(b.secs)) or "") .. (b.class and (" " .. L["(warriors)"]) or ""))
+    m:SetPoint("LEFT", box, "RIGHT", 4, 0); m:SetText(L["minutes"] .. (b.secs and (" " .. L["(0 = %d sec)"]:format(b.secs)) or ""))
     local wcb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
     wcb:SetSize(24, 24); wcb:SetPoint("LEFT", m, "RIGHT", 12, 0)
     if type(wcb.text) == "table" and wcb.text.SetText then wcb.text:SetText("") end

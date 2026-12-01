@@ -15,7 +15,7 @@ if locale == "deDE" then
   L["Totems (castsequence macro)"] = "Totems (castsequence-Makro)"
   L["your General macro tab is full."] = "dein Reiter für allgemeine Makros ist voll."
   L["Self Buffs"] = "Selbstbuffs"
-  L["Self Buffs: sleeping bag, shouts and tracking"] = "Selbstbuffs: Schlafsack, Rufe und Aufspüren"
+  L["Self Buffs: sleeping bag, class buffs and tracking"] = "Selbstbuffs: Schlafsack, Klassenbuffs und Aufspüren"
   L["Put the spell or item on a bar yourself, or click a button to get a macro for it (General tab)."] =
     "Leg den Zauber oder Gegenstand selbst auf eine Leiste oder klick auf einen Knopf, um ein Makro dafür zu bekommen (Reiter Allgemein)."
   L["It glows golden when the buff is missing or has less than the minutes you set (0 = at 1:30 left or 5% of the buff's time, whichever is longer). Only what fits this character is listed."] =
@@ -27,7 +27,15 @@ if locale == "deDE" then
   L["(dwarves)"] = "(Zwerge)"
   L["minutes"] = "Minuten"
   L["(0 = %d sec)"] = "(0 = %d Sek.)"
-  L["(warriors)"] = "(Krieger)"
   L["remind me (how: Glow page)"] = "erinnern (wie: Seite Leuchten)"
   L["only in combat or with an enemy targeted"] = "nur im Kampf oder mit einem Gegner im Ziel"
+  L["Aspect"] = "Aspekt" -- dynamic
+  L["Lightning Shield"] = "Blitzschlagschild" -- dynamic
+  L["Fortitude"] = "Seelenstärke" -- dynamic
+  L["Mage armor"] = "Magierrüstung" -- dynamic
+  L["Arcane Intellect"] = "Arkane Intelligenz" -- dynamic
+  L["Demon Skin / Armor"] = "Dämonenhaut / Dämonenrüstung" -- dynamic
+  L["Mark of the Wild"] = "Mal der Wildnis" -- dynamic
+  L["Blessing"] = "Segen" -- dynamic
+  L["Paladin aura"] = "Paladinaura" -- dynamic
 end
